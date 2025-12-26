@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   MessageCircle, 
   Instagram, 
@@ -54,7 +55,7 @@ const PROGRAMS: Program[] = [
     duration: "4 Ay / 96 Saat",
     curriculum: [
       "İnteraktif Online Dilbilgisi",
-      "Yüz Yüze 'Role-Play' Atölyeleri",
+      "Yüz Yüze 'Canlandırma' Atölyeleri",
       "Video ve Podcast Analizleri",
       "Grup Projeleri ve Sunumlar"
     ],
@@ -62,11 +63,11 @@ const PROGRAMS: Program[] = [
   },
   {
     id: 'p3',
-    title: "Speaking Club",
+    title: "Konuşma Kulübü",
     subtitle: "İstanbul sokaklarında pratik.",
-    features: ["Native Moderatör", "Cafe Buluşmaları", "Kültür Gezileri"],
+    features: ["Anadil Eğitmenler", "Cafe Buluşmaları", "Kültür Gezileri"],
     icon: <MessageCircle className="w-5 h-5" />,
-    image: "https://images.unsplash.com/photo-1543269865-cbf427effbad?auto=format&fit=crop&q=80&w=800",
+    image: "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&q=80&w=800",
     description: "Kitapları kapattık, sokağa çıktık. Tarihi yarımadada, boğaz kıyısında veya otantik kafelerde; hayatın içinde, korkmadan, hata yaparak öğreniyoruz. Sadece Arapça konuşulur!",
     schedule: "Her Pazar 11:00 - 14:00",
     duration: "Sürekli Katılım",
@@ -124,23 +125,25 @@ const Marquee = ({ text, reverse = false }: { text: string, reverse?: boolean })
 interface RevealOnScrollProps {
   children: React.ReactNode;
   className?: string;
+  delay?: number;
 }
 
-const RevealOnScroll: React.FC<RevealOnScrollProps> = ({ children, className = "" }) => {
+const RevealOnScroll: React.FC<RevealOnScrollProps> = ({ children, className = "", delay = 0 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
-        setIsVisible(true);
+        // Add a small delay if requested
+        setTimeout(() => setIsVisible(true), delay);
         observer.unobserve(entry.target);
       }
     }, { threshold: 0.1 });
 
     if (ref.current) observer.observe(ref.current);
     return () => observer.disconnect();
-  }, []);
+  }, [delay]);
 
   return (
     <div ref={ref} className={`transition-all duration-1000 transform ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-20'} ${className}`}>
@@ -149,16 +152,13 @@ const RevealOnScroll: React.FC<RevealOnScrollProps> = ({ children, className = "
   );
 };
 
-// --- PROGRAM DETAIL MODAL ---
+// --- PROGRAM DETAIL MODAL (PORTAL FIXED) ---
 const ProgramModal = ({ program, isOpen, onClose }: { program: Program | null, isOpen: boolean, onClose: () => void }) => {
   const [mounted, setMounted] = useState(false);
   const [displayProgram, setDisplayProgram] = useState<Program | null>(null);
 
-  // Update display data only when a valid program is provided
   useEffect(() => {
-    if (program) {
-      setDisplayProgram(program);
-    }
+    if (program) setDisplayProgram(program);
   }, [program]);
 
   useEffect(() => {
@@ -166,75 +166,78 @@ const ProgramModal = ({ program, isOpen, onClose }: { program: Program | null, i
       setMounted(true);
       document.body.style.overflow = 'hidden';
     } else {
-      const timer = setTimeout(() => {
-        setMounted(false);
-      }, 300); // Wait for animation
+      const timer = setTimeout(() => setMounted(false), 500); // Slightly longer for exit animation
       document.body.style.overflow = 'unset';
       return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
+  // Safe Guard: If not mounted and closed, don't render anything
   if (!mounted && !isOpen) return null;
-
-  // Use the persisted program data for exit animation
+  
+  // Safe Guard: If no program data to display, don't render
   const p = displayProgram;
   if (!p) return null;
 
-  return (
-    <div className={`fixed inset-0 z-[10000] flex items-end md:items-center justify-center p-0 md:p-4 transition-all duration-300 ${isOpen ? 'opacity-100 visible' : 'opacity-0 invisible'}`}>
+  // Render to document.body using Portal to avoid z-index/overflow clipping
+  // Ensure document.body exists (client-side)
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className={`fixed inset-0 z-[99999] flex items-end md:items-center justify-center p-0 md:p-4 transition-all duration-300 ${isOpen ? 'opacity-100 visible' : 'opacity-0 invisible'}`}>
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-brand-950/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-brand-950/90 backdrop-blur-sm" onClick={onClose} />
       
       {/* Modal Content */}
       <div 
         className={`
-          relative bg-sand-50 w-full max-w-4xl max-h-[90vh] md:rounded-3xl overflow-y-auto overflow-x-hidden
-          shadow-2xl transform transition-transform duration-500 ease-out flex flex-col md:flex-row
+          relative bg-sand-50 w-full max-w-5xl max-h-[90vh] md:rounded-3xl overflow-y-auto overflow-x-hidden
+          shadow-2xl transform transition-transform duration-500 cubic-bezier(0.16, 1, 0.3, 1) flex flex-col md:flex-row
           ${isOpen ? 'translate-y-0 scale-100' : 'translate-y-full md:translate-y-10 md:scale-95'}
         `}
       >
-        <button onClick={onClose} className="absolute top-4 right-4 z-20 p-2 bg-white/50 hover:bg-white rounded-full transition-colors backdrop-blur-md text-brand-900 cursor-pointer">
+        <button onClick={onClose} className="absolute top-4 right-4 z-50 p-2 bg-white/80 hover:bg-white rounded-full transition-colors backdrop-blur-md text-brand-900 shadow-lg cursor-pointer">
           <X size={24} />
         </button>
 
         {/* Image Side */}
-        <div className="w-full md:w-2/5 h-64 md:h-auto relative shrink-0 bg-brand-900">
-          <img src={p.image} alt={p.title} className="absolute inset-0 w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-brand-900/30"></div>
+        <div className="w-full md:w-2/5 h-64 md:h-auto relative shrink-0 bg-brand-900 group overflow-hidden">
+          <img src={p.image} alt={p.title} className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105" />
+          <div className="absolute inset-0 bg-gradient-to-t from-brand-900/90 via-brand-900/20 to-transparent"></div>
           <div className="absolute bottom-6 left-6 text-white z-10">
              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/20 text-xs font-bold mb-2">
                 {p.priceLabel || "Özel Program"}
              </div>
-             <h3 className="text-3xl font-bold font-serif">{p.title}</h3>
+             <h3 className="text-3xl font-bold font-serif leading-tight">{p.title}</h3>
           </div>
         </div>
 
         {/* Content Side */}
-        <div className="p-8 md:p-12 w-full">
+        <div className="p-8 md:p-12 w-full flex flex-col">
            <div className="mb-8">
-             <span className="font-arabic text-3xl text-brand-200 block mb-2 opacity-50 select-none">تفاصيل</span>
-             <h2 className="text-2xl font-bold text-brand-900 mb-4">{p.subtitle}</h2>
+             <span className="font-arabic text-4xl text-brand-200 block mb-2 opacity-60 select-none">تفاصيل</span>
+             <h2 className="text-2xl font-bold text-brand-900 mb-4 font-serif">{p.subtitle}</h2>
              <p className="text-brand-600 leading-relaxed text-lg">
                {p.description}
              </p>
            </div>
 
            <div className="grid grid-cols-2 gap-4 mb-8">
-              <div className="p-4 rounded-2xl bg-white border border-brand-100">
+              <div className="p-5 rounded-2xl bg-white border border-brand-100/50 shadow-sm hover:shadow-md transition-shadow">
                  <div className="flex items-center gap-2 text-brand-400 mb-2">
                     <Clock size={18} /> <span className="text-xs font-bold uppercase tracking-wider">Süre</span>
                  </div>
-                 <p className="font-semibold text-brand-900">{p.duration}</p>
+                 <p className="font-semibold text-brand-900 text-lg">{p.duration}</p>
               </div>
-              <div className="p-4 rounded-2xl bg-white border border-brand-100">
+              <div className="p-5 rounded-2xl bg-white border border-brand-100/50 shadow-sm hover:shadow-md transition-shadow">
                  <div className="flex items-center gap-2 text-brand-400 mb-2">
                     <Calendar size={18} /> <span className="text-xs font-bold uppercase tracking-wider">Program</span>
                  </div>
-                 <p className="font-semibold text-brand-900">{p.schedule}</p>
+                 <p className="font-semibold text-brand-900 text-lg">{p.schedule}</p>
               </div>
            </div>
 
-           <div className="mb-10">
+           <div className="mb-10 flex-grow">
               <h4 className="flex items-center gap-2 text-lg font-bold text-brand-900 mb-4">
                 <BookOpen size={20} className="text-brand-500"/> Müfredat Başlıkları
               </h4>
@@ -251,13 +254,14 @@ const ProgramModal = ({ program, isOpen, onClose }: { program: Program | null, i
            <Button 
              fullWidth 
              onClick={() => window.open('https://wa.me/905550000000', '_blank')}
-             className="rounded-xl py-4 text-lg shadow-xl shadow-brand-500/20"
+             className="rounded-xl py-4 text-lg shadow-xl shadow-brand-500/20 bg-brand-900 hover:bg-brand-800"
            >
              Hemen Başvur & Detaylı Bilgi Al
            </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -267,6 +271,10 @@ export default function App() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedProgram, setSelectedProgram] = useState<Program | null>(null);
+  
+  // Hero Animation States
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const heroRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -275,6 +283,19 @@ export default function App() {
   }, []);
 
   const openWhatsApp = () => window.open('https://wa.me/905550000000', '_blank');
+
+  // Mouse Move Parallax Handler
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!heroRef.current) return;
+    const { clientX, clientY } = e;
+    const { innerWidth, innerHeight } = window;
+    
+    // Calculate position relative to center (-1 to 1)
+    const x = (clientX / innerWidth - 0.5) * 2;
+    const y = (clientY / innerHeight - 0.5) * 2;
+    
+    setMousePos({ x, y });
+  };
 
   return (
     <div className="min-h-screen bg-sand-50 font-sans text-brand-900 selection:bg-brand-500 selection:text-white">
@@ -290,7 +311,7 @@ export default function App() {
           ${isScrolled ? 'bg-white/70 backdrop-blur-xl shadow-lg border border-white/20' : 'bg-transparent'}
         `}>
           <div onClick={() => window.scrollTo(0,0)} className="cursor-pointer">
-            <Logo className="h-8 md:h-10" />
+            <Logo className="h-8 md:h-12" />
           </div>
 
           <div className="hidden md:flex items-center gap-8 font-medium text-sm text-brand-800">
@@ -300,13 +321,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button className="hidden md:flex items-center gap-2 text-sm font-medium hover:text-brand-600 transition-colors">
-              <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-              Giriş Yap
-            </button>
-            <Button onClick={openWhatsApp} size="sm" className="rounded-xl shadow-lg shadow-brand-500/20">
-              Başvuru Yap
-            </Button>
+            {/* Login button removed as requested */}
             <button className="md:hidden p-1" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
               {isMobileMenuOpen ? <X /> : <Menu />}
             </button>
@@ -314,57 +329,103 @@ export default function App() {
         </div>
       </nav>
 
-      {/* --- IMMERSIVE HERO --- */}
-      <section className="relative min-h-screen flex items-center pt-32 pb-20 overflow-hidden">
-        {/* Abstract Backgrounds */}
-        <div className="absolute top-0 right-0 w-[50vw] h-[50vw] bg-brand-200/40 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/4 animate-pulse-slow"></div>
-        <div className="absolute bottom-0 left-0 w-[60vw] h-[60vw] bg-sand-300/30 rounded-full blur-[100px] translate-y-1/3 -translate-x-1/4 animate-pulse-slow"></div>
+      {/* --- IMMERSIVE HERO WITH MOUSE PARALLAX --- */}
+      <section 
+        ref={heroRef}
+        onMouseMove={handleMouseMove}
+        className="relative min-h-screen flex items-center pt-32 pb-20 overflow-hidden perspective-1000"
+      >
+        {/* Parallax Background Layers */}
+        <div 
+          className="absolute top-0 right-0 w-[55vw] h-[55vw] bg-brand-200/40 rounded-full blur-[120px] transition-transform duration-100 ease-out will-change-transform"
+          style={{ transform: `translate(${mousePos.x * -20}px, ${mousePos.y * -20}px) translate(25%, -25%)` }}
+        ></div>
         
-        {/* Huge Arabic Watermark */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none z-0 opacity-[0.03]">
-           <span className="font-arabic text-[40vw] leading-none text-brand-900">لسان</span>
+        <div 
+          className="absolute bottom-0 left-0 w-[65vw] h-[65vw] bg-sand-300/30 rounded-full blur-[100px] transition-transform duration-100 ease-out will-change-transform"
+          style={{ transform: `translate(${mousePos.x * 20}px, ${mousePos.y * 20}px) translate(-25%, 30%)` }}
+        ></div>
+        
+        {/* Huge Arabic Watermark - Deep Parallax */}
+        <div 
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none z-0 opacity-[0.04] transition-transform duration-100 ease-out will-change-transform"
+          style={{ transform: `translate(-50%, -50%) translate(${mousePos.x * 40}px, ${mousePos.y * 40}px) rotate(${mousePos.x * 2}deg)` }}
+        >
+           <span className="font-arabic text-[45vw] leading-none text-brand-900">لسان</span>
         </div>
 
         <div className="container mx-auto px-4 md:px-6 relative z-10">
           <div className="max-w-4xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/50 border border-white/60 backdrop-blur-sm mb-8 animate-float">
+            
+            {/* Animated Badge */}
+            <div 
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/50 border border-white/60 backdrop-blur-sm mb-10 shadow-sm transition-transform duration-300 hover:scale-105"
+            >
               <span className="flex h-2 w-2 relative">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-500"></span>
               </span>
-              <span className="text-xs font-bold tracking-wider text-brand-800 uppercase">2024 Erken Kayıt Dönemi</span>
+              {/* Updated Text */}
+              <span className="text-xs font-bold tracking-wider text-brand-800 uppercase">Yeni Dönem Kayıtları Başladı</span>
             </div>
 
-            <h1 className="text-6xl md:text-8xl font-bold tracking-tighter mb-8 text-brand-950 leading-[0.9]">
-              Dilin <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-600 to-brand-400 font-serif italic pr-4">Ruhuna</span> <br/>
-              Dokun.
+            {/* Main Title with Reveal Effect */}
+            <h1 className="text-6xl md:text-8xl font-bold tracking-tighter mb-8 text-brand-950 leading-[0.95]">
+              <span className="block overflow-hidden">
+                <span className="block animate-[float_1s_ease-out_forwards]">
+                  Dilin <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-600 to-brand-400 font-serif italic pr-4">Ruhuna</span>
+                </span>
+              </span>
+              <span className="block overflow-hidden">
+                <span className="block animate-[float_1s_ease-out_0.2s_forwards] translate-y-full">
+                  Dokun.
+                </span>
+              </span>
             </h1>
 
-            <p className="text-xl md:text-2xl text-brand-700/80 mb-12 max-w-2xl mx-auto leading-relaxed">
+            <p className="text-xl md:text-2xl text-brand-700/80 mb-10 max-w-2xl mx-auto leading-relaxed opacity-0 animate-[fade-in_1s_ease-out_0.6s_forwards]">
               Ezber bozan metodlar ve yaşayan bir müfredat. Lisana ile Arapça'yı öğrenmeyin, <span className="font-semibold text-brand-900 underline decoration-sand-400 decoration-2 underline-offset-4">keşfedin.</span>
             </p>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-20">
-              <button onClick={openWhatsApp} className="group relative px-8 py-4 bg-brand-900 text-white rounded-2xl font-medium overflow-hidden transition-all hover:scale-105">
-                <div className="absolute inset-0 w-full h-full bg-gradient-to-r from-brand-800 to-brand-900 translate-x-full group-hover:translate-x-0 transition-transform duration-500"></div>
+            {/* Buttons & Actions */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-8 mb-20 opacity-0 animate-[fade-in_1s_ease-out_0.8s_forwards]">
+              <button 
+                onClick={openWhatsApp} 
+                className="group relative px-9 py-4 bg-brand-900 text-white rounded-2xl font-medium overflow-hidden transition-all hover:shadow-2xl hover:shadow-brand-900/20 active:scale-95"
+              >
+                {/* Shimmer Effect */}
+                <div className="absolute top-0 -inset-full h-full w-1/2 z-5 block transform -skew-x-12 bg-gradient-to-r from-transparent to-white opacity-20 group-hover:animate-shine" />
+                
                 <span className="relative flex items-center gap-3">
                   Tanışma Randevusu Al <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </span>
               </button>
-              <button className="flex items-center gap-3 px-8 py-4 bg-white border border-brand-100 rounded-2xl font-medium text-brand-900 hover:bg-brand-50 transition-colors">
-                <Play className="w-4 h-4 fill-current" /> Tanıtım Filmi
-              </button>
+              
+              {/* Rich Play Button Element to fill space */}
+              <div className="flex items-center gap-4 cursor-pointer group">
+                  <div className="w-14 h-14 rounded-full bg-white border border-brand-100 shadow-lg flex items-center justify-center relative group-hover:scale-110 transition-transform duration-300">
+                      <span className="absolute inset-0 rounded-full bg-brand-400 opacity-20 animate-[ping_2s_cubic-bezier(0,0,0.2,1)_infinite]"></span>
+                      <Play className="w-5 h-5 text-brand-700 fill-current ml-1" />
+                  </div>
+                  <div className="text-left">
+                      <span className="block text-sm font-bold text-brand-900 group-hover:text-brand-600 transition-colors">Nasıl Öğretiyoruz?</span>
+                      <span className="block text-xs text-brand-500 font-medium">Tanıtım Filmini İzle</span>
+                  </div>
+              </div>
             </div>
 
-            {/* Floating Hero Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-5xl mx-auto">
+            {/* Floating Hero Cards - Interactive */}
+            <div 
+              className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-5xl mx-auto transition-transform duration-100 ease-out will-change-transform opacity-0 animate-[fade-in_1s_ease-out_1s_forwards]"
+              style={{ transform: `translate(${mousePos.x * 10}px, ${mousePos.y * 10}px)` }}
+            >
                {[
-                 { label: "Native Eğitmenler", val: "12+" },
+                 { label: "Anadil Eğitmenler", val: "12+" },
                  { label: "Mutlu Mezun", val: "500+" },
                  { label: "Başarı Oranı", val: "%98" },
                  { label: "Özel Materyal", val: "∞" }
                ].map((stat, i) => (
-                 <div key={i} className="glass-card p-6 rounded-2xl text-left hover:-translate-y-2 transition-transform duration-500">
+                 <div key={i} className="glass-card p-6 rounded-2xl text-left hover:-translate-y-2 transition-transform duration-500 hover:shadow-xl hover:bg-white/40 cursor-default">
                     <h3 className="text-3xl font-bold text-brand-800 mb-1 font-serif">{stat.val}</h3>
                     <p className="text-xs font-bold uppercase tracking-wider text-brand-500">{stat.label}</p>
                  </div>
@@ -385,7 +446,7 @@ export default function App() {
               <span className="font-arabic text-4xl text-brand-200 block mb-2">اكتشف</span>
               <h2 className="text-4xl md:text-5xl font-bold text-brand-950">Eğitimini Seç</h2>
             </RevealOnScroll>
-            <RevealOnScroll className="delay-200">
+            <RevealOnScroll delay={200}>
                <p className="text-brand-600 max-w-sm mt-4 md:mt-0 text-right md:text-left">
                  Detayları incelemek için kartlara tıklayın. Sizin için en uygun programı birlikte belirleyelim.
                </p>
@@ -485,7 +546,7 @@ export default function App() {
                     { title: "Korkusuz Konuşma", desc: "Hata yapmak serbest. Gramer polisliği yok. Önemli olan derdini anlatmak, iletişim kurmak.", icon: <MessageCircle/> },
                     { title: "Kültürel Derinlik", desc: "Sadece dili değil; müziği, yemeği, tarihi ve edebiyatı da öğreniyorsunuz.", icon: <Coffee/> }
                   ].map((item, idx) => (
-                    <RevealOnScroll key={idx} className={`delay-${idx * 100}`}>
+                    <RevealOnScroll key={idx} delay={idx * 100}>
                       <div className="flex gap-6 group">
                         <div className="w-16 h-16 rounded-2xl bg-white border border-brand-100 flex items-center justify-center text-brand-600 shadow-sm group-hover:bg-brand-500 group-hover:text-white transition-all duration-300 shrink-0">
                            {item.icon}
@@ -526,13 +587,13 @@ export default function App() {
               </h2>
             </RevealOnScroll>
             
-            <RevealOnScroll className="delay-100">
+            <RevealOnScroll delay={100}>
               <p className="text-xl text-brand-200 max-w-2xl mx-auto mb-12">
                 Yeni bir dil, yeni bir ruh demektir. Lisana ailesine katıl, dünyan değişsin.
               </p>
             </RevealOnScroll>
 
-            <RevealOnScroll className="delay-200">
+            <RevealOnScroll delay={200}>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
                  <button onClick={openWhatsApp} className="px-10 py-5 bg-sand-500 hover:bg-sand-400 text-brand-950 font-bold rounded-full transition-all hover:scale-105 shadow-[0_0_40px_-10px_rgba(197,136,70,0.5)]">
                     Kayıt Oluştur
